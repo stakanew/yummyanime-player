@@ -1,0 +1,805 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>YummyAnime Player — без VPN</title>
+<meta name="description" content="Веб-плеер для аниме с yummy-ani.me. Автоматически выбирает рабочий в РФ плеер.">
+<style>
+  :root{
+    --bg:#0f1115; --panel:#171a21; --panel2:#1e222b; --line:#2a2f3a;
+    --text:#e8eaf0; --muted:#9aa3b2; --accent:#ff4d6d; --accent2:#ff7a90;
+    --ok:#43d17c; --warn:#ffb84d; --err:#ff6b6b;
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{
+    margin:0; background:var(--bg); color:var(--text);
+    font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;
+  }
+  a{color:var(--accent2)}
+  .wrap{max-width:1280px;margin:0 auto;padding:20px 18px 40px}
+  header{display:flex;align-items:center;gap:12px;margin-bottom:16px}
+  .logo{width:38px;height:38px;border-radius:10px;background:linear-gradient(135deg,var(--accent),#b52b43);
+    display:flex;align-items:center;justify-content:center;font-weight:800;font-size:20px;color:#fff}
+  header h1{font-size:19px;margin:0;font-weight:700;letter-spacing:.2px}
+  header .sub{color:var(--muted);font-size:12.5px;margin-left:auto;text-align:right}
+  
+  /* Плашка CORS с кнопкой закрытия */
+  .banner{
+    position:relative; background:rgba(255,184,77,.1); border:1px solid rgba(255,184,77,.35);
+    color:var(--warn); border-radius:10px; padding:10px 40px 10px 14px; margin-bottom:14px; font-size:13px;
+  }
+  .banner code{background:var(--panel2);padding:1px 6px;border-radius:4px;color:var(--text);font-size:12.5px}
+  .banner .close-banner{
+    position:absolute; top:8px; right:12px; background:none; border:none; color:inherit;
+    font-size:22px; cursor:pointer; padding:0; line-height:1; opacity:0.7; transition:opacity 0.15s;
+  }
+  .banner .close-banner:hover{opacity:1}
+
+  .searchbar{display:flex;gap:10px;margin-bottom:12px}
+  .searchbar input{
+    flex:1;min-width:0;background:var(--panel);border:1px solid var(--line);border-radius:12px;
+    color:var(--text);padding:13px 15px;font-size:14.5px;outline:none;transition:.15s border-color
+  }
+  .searchbar input:focus{border-color:var(--accent)}
+  button{
+    border:0;border-radius:12px;padding:13px 20px;font-size:14.5px;font-weight:600;cursor:pointer;
+    background:var(--accent);color:#fff;transition:.15s filter,.15s background
+  }
+  button:hover{filter:brightness(1.08)}
+  button:disabled{opacity:.55;cursor:default}
+  button.ghost{background:var(--panel2);color:var(--text);border:1px solid var(--line)}
+  #status{min-height:20px;color:var(--muted);font-size:13px;margin:2px 2px 14px}
+  #status.err{color:var(--err)}
+  #status.ok{color:var(--ok)}
+  .stage{display:grid;grid-template-columns:minmax(0,1fr) 330px;gap:18px;align-items:start}
+  .hidden{display:none !important}
+  .ratio{position:relative;width:100%;aspect-ratio:16/9;background:#000;border-radius:14px;overflow:hidden;
+    border:1px solid var(--line);box-shadow:0 18px 50px rgba(0,0,0,.35)}
+  .ratio iframe{position:absolute;inset:0;width:100%;height:100%;border:0;background:#000}
+  .playerNote{margin-top:10px;font-size:13px;color:var(--muted)}
+  .playerNote.bad{color:var(--warn)}
+  .side{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px}
+  .anime-head{display:flex;gap:12px;margin-bottom:16px}
+  #poster{width:82px;height:118px;object-fit:cover;border-radius:10px;background:var(--panel2);flex:0 0 auto}
+  #animeTitle{font-size:17px;margin:0 0 6px;line-height:1.25}
+  #animeMeta{font-size:12.5px;color:var(--muted)}
+  label{display:block;font-size:12px;color:var(--muted);margin:12px 0 5px;text-transform:uppercase;letter-spacing:.4px}
+  select, input[type="text"]{
+    width:100%;background:var(--panel2);border:1px solid var(--line);color:var(--text);
+    border-radius:10px;padding:10px 11px;font-size:14px;outline:none
+  }
+  .epnav{display:flex;gap:8px;margin-top:14px}
+  .epnav button{flex:1;padding:10px 8px;font-size:13px}
+  #original{display:inline-block;margin-top:14px;font-size:13px;color:var(--muted);text-decoration:none}
+  #original:hover{color:var(--accent2)}
+  footer{margin-top:26px;color:var(--muted);font-size:12px;line-height:1.6;border-top:1px solid var(--line);padding-top:14px}
+  kbd{background:var(--panel2);border:1px solid var(--line);border-radius:5px;padding:1px 6px;font-size:11.5px}
+
+  /* Настройки */
+  .settings-btn{
+    background:var(--panel2);border:1px solid var(--line);border-radius:10px;
+    padding:8px 14px;font-size:13px;cursor:pointer;color:var(--text);
+  }
+  .settings-btn:hover{filter:brightness(1.15)}
+  .modal-backdrop{
+    position:fixed;inset:0;background:rgba(0,0,0,.6);backdrop-filter:blur(3px);
+    display:flex;align-items:center;justify-content:center;z-index:100;
+  }
+  .modal{
+    background:var(--panel);border:1px solid var(--line);border-radius:16px;
+    padding:24px 26px;width:min(520px, calc(100% - 32px));max-height:90vh;overflow-y:auto;
+    box-shadow:0 24px 80px rgba(0,0,0,.5);
+  }
+  .modal h2{margin:0 0 18px;font-size:18px}
+  .modal label{text-transform:none;font-size:13px;margin-top:16px;color:var(--text)}
+  .modal .hint{font-size:12px;color:var(--muted);margin-top:4px;line-height:1.45}
+  .modal .row{display:flex;gap:10px;margin-top:20px}
+  .modal .row button{flex:1}
+  .modal .close{
+    background:none;border:none;color:var(--muted);font-size:22px;cursor:pointer;
+    position:absolute;top:14px;right:18px;padding:4px;
+  }
+  .modal .close:hover{color:var(--text)}
+  .modal .inner{position:relative}
+  .switch{display:flex;align-items:center;gap:10px;margin-top:8px;cursor:pointer;user-select:none}
+  .switch input{width:auto;accent-color:var(--accent);transform:scale(1.15);margin:0}
+  .switch span{font-size:14px}
+  .proxy-field{margin-top:14px}
+  .proxy-field input[type="text"]{font-family:monospace;font-size:13px}
+  .proxy-field.disabled{opacity:.45;pointer-events:none}
+  #proxyStatus{font-size:12.5px;margin-top:10px;padding:8px 12px;border-radius:8px;background:var(--panel2)}
+  #proxyStatus.ok{color:var(--ok)}
+  #proxyStatus.off{color:var(--muted)}
+  #proxyStatus.err{color:var(--err)}
+
+  @media (max-width:900px){
+    .stage{grid-template-columns:1fr}
+    .side{order:-1}
+    header .sub{display:none}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="logo">YA</div>
+    <h1>YummyAnime Player</h1>
+    <div class="sub">Без VPN · плееры, которые работают в РФ<br>вставь ссылку на аниме с сайта</div>
+    <button id="settingsBtn" class="settings-btn" title="Настройки">⚙️ Настройки</button>
+  </header>
+
+  <div id="corsBanner" class="banner hidden">
+    ⚠️ Прокси не настроен. Если загрузка падает с сетевой ошибкой — это CORS.
+    Открой <b>⚙️ Настройки</b> и укажи CORS-прокси, либо добавь
+    <code>?proxy=https://твой.workers.dev</code> к адресу страницы.
+    <button id="closeBanner" class="close-banner" title="Закрыть">×</button>
+  </div>
+
+  <div class="searchbar">
+    <input id="urlInput" spellcheck="false" autocomplete="off"
+      placeholder="https://ru.yummy-ani.me/catalog/item/ubijca-akame  — или просто ubijca-akame">
+    <button id="loadBtn">Смотреть</button>
+  </div>
+  <div id="status"></div>
+
+  <div id="stage" class="stage hidden">
+    <div class="playerCol">
+      <div class="ratio">
+        <iframe id="player" allow="autoplay; fullscreen; picture-in-picture"
+          allowfullscreen referrerpolicy="no-referrer"></iframe>
+      </div>
+      <div id="playerNote" class="playerNote"></div>
+    </div>
+
+    <aside class="side">
+      <div class="anime-head">
+        <img id="poster" alt="">
+        <div>
+          <h2 id="animeTitle"></h2>
+          <div id="animeMeta"></div>
+        </div>
+      </div>
+
+      <label for="dubSel">Озвучка</label>
+      <select id="dubSel"></select>
+
+      <label for="epSel">Серия</label>
+      <select id="epSel"></select>
+
+      <div id="playerRow" class="hidden">
+        <label for="srcSel">Плеер</label>
+        <select id="srcSel"></select>
+      </div>
+
+      <div class="epnav">
+        <button id="prevEp" class="ghost">← Предыдущая</button>
+        <button id="nextEp" class="ghost">Следующая →</button>
+      </div>
+
+      <a id="original" target="_blank" rel="noopener noreferrer">Открыть на YummyAnime</a>
+    </aside>
+  </div>
+
+  <footer>
+    Плеер берёт список серий и озвучек из открытого API сайта и встраивает рабочий плеер (Kodik / Alloha).
+    Источники, которые блокируют Россию по IP, помечены предупреждением — их без VPN не посмотреть.
+    Если видео не грузится — проверь, что zapret запущен, и обнови страницу.
+    <br>Горячие клавиши: <kbd>←</kbd> <kbd>→</kbd> — перемотка видео (кликни по плееру),
+    <kbd>[</kbd> <kbd>]</kbd> или <kbd>P</kbd> <kbd>N</kbd> — серии, <kbd>Enter</kbd> — загрузить ссылку.
+  </footer>
+</div>
+
+<!-- ===== МОДАЛЬНОЕ ОКНО НАСТРОЕК ===== -->
+<div id="settingsModal" class="modal-backdrop hidden">
+  <div class="modal">
+    <div class="inner">
+      <button class="close" id="settingsClose" title="Закрыть">×</button>
+      <h2>⚙️ Настройки</h2>
+
+      <label class="switch">
+        <input type="checkbox" id="proxyToggle">
+        <span>Использовать CORS-прокси</span>
+      </label>
+      <div class="hint">
+        Включи, если API не отвечает напрямую (ошибка CORS). Прокси перенаправляет запросы
+        к <code>yummy-ani.me</code> через твой Worker.
+      </div>
+
+      <div class="proxy-field disabled" id="proxyField">
+        <label for="proxyInput">URL прокси</label>
+        <input type="text" id="proxyInput" spellcheck="false" autocomplete="off"
+          placeholder="https://yummy-proxy.твой-ник.workers.dev">
+        <div class="hint">
+          Например, Cloudflare Worker из <code>worker.js</code>. Прокси получит запросы вида
+          <code>?url=https://api.yani.tv/...</code> и вернёт JSON с CORS-заголовками.
+        </div>
+      </div>
+
+      <div id="proxyStatus" class="off">Прокси выключен — запросы идут напрямую.</div>
+
+      <div class="row">
+        <button id="settingsSave" class="ghost" style="background:var(--accent);border-color:var(--accent);color:#fff">Сохранить</button>
+        <button id="settingsCancel" class="ghost">Отмена</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+(() => {
+  'use strict';
+
+  /* ============================================================
+   * КОНФИГ
+   * ============================================================ */
+
+  const urlParams = new URLSearchParams(location.search);
+
+  let storedProxy = '';
+  try { storedProxy = localStorage.getItem('yummy.proxy') || ''; } catch (e) {}
+
+  const CONFIG = {
+    proxy: urlParams.get('proxy') || storedProxy || '',
+    apiHosts: [
+      'https://api.yani.tv',
+      'https://site.yummyani.me',
+      'https://ru.yummy-ani.me',
+      'https://ru.yummyani.me',
+      'https://en.yummy-ani.me',
+      'https://yummyani.me',
+      'https://yummy-ani.me',
+      'https://yummyani.meme',
+      'https://new.yummy-anime.ru',
+      'https://yummy-anime.ru',
+      'https://old.yummyani.me',
+    ],
+    requestTimeoutMs: 8000,
+    playerScores: [
+      { match: h => h === 'kodikplayer.com' || h.endsWith('.kodikplayer.com') || h.includes('kodik'),
+        score: 100, name: 'Kodik' },
+      { match: h => h === 'alloha.yani.tv' || h.endsWith('.yani.tv') || h.includes('alloha'),
+        score: 90,  name: 'Alloha' },
+      { match: h => h.includes('aksor.tv') || h.includes('aksor'),
+        score: 80,  name: 'Aksor' },
+      { match: h => h.includes('cdnvideohub') || h === 'ru.yummyani.me' || h === 'yummyani.me',
+        score: -100, name: 'гео-блок' },
+    ],
+    unknownPlayerScore: 10,
+  };
+
+  /* ============================================================
+   * DOM
+   * ============================================================ */
+
+  const $ = id => document.getElementById(id);
+  const el = {
+    input: $('urlInput'), load: $('loadBtn'), status: $('status'), stage: $('stage'),
+    player: $('player'), note: $('playerNote'), poster: $('poster'),
+    title: $('animeTitle'), meta: $('animeMeta'),
+    dub: $('dubSel'), ep: $('epSel'), src: $('srcSel'), srcRow: $('playerRow'),
+    prev: $('prevEp'), next: $('nextEp'), original: $('original'),
+    corsBanner: $('corsBanner'), closeBanner: $('closeBanner'),
+    settingsBtn: $('settingsBtn'), settingsModal: $('settingsModal'),
+    settingsClose: $('settingsClose'), settingsSave: $('settingsSave'),
+    settingsCancel: $('settingsCancel'),
+    proxyToggle: $('proxyToggle'), proxyInput: $('proxyInput'),
+    proxyField: $('proxyField'), proxyStatus: $('proxyStatus')
+  };
+
+  const state = {
+    animeBase: null,
+    slug: '',
+    anime: null,
+    groups: new Map(),
+    dubs: [],
+    dub: '',
+    ep: '',
+    epList: []
+  };
+
+  const unknownHostsLogged = new Set();
+  let loadSeq = 0;
+
+  /* ============================================================
+   * УТИЛИТЫ
+   * ============================================================ */
+
+  function setStatus(msg, cls) {
+    el.status.textContent = msg || '';
+    el.status.className = cls || '';
+  }
+
+  function resolveURL(u, base) {
+    if (!u) return '';
+    u = String(u).trim();
+    if (u.startsWith('//')) u = 'https:' + u;
+    try {
+      const url = new URL(u, base || location.href);
+      if (url.protocol !== 'https:' && url.protocol !== 'http:') return '';
+      return url.href;
+    } catch { return ''; }
+  }
+
+  function hostOf(u) {
+    try { return new URL(u).hostname.toLowerCase(); } catch { return ''; }
+  }
+
+  function sourceScore(u) {
+    const normalized = resolveURL(u, state.animeBase) || u;
+    const h = hostOf(normalized);
+    if (!h) return -1000;
+    for (const p of CONFIG.playerScores) {
+      if (p.match(h)) return p.score;
+    }
+    if (!unknownHostsLogged.has(h)) {
+      unknownHostsLogged.add(h);
+      console.info('[yummy] неизвестный хост плеера: ' + h + ' — добавь его в CONFIG.playerScores');
+    }
+    return CONFIG.unknownPlayerScore;
+  }
+
+  function isGeoBlocked(u) { return sourceScore(u) < 0; }
+
+  function apiUrl(base, path) {
+    const target = base + path;
+    if (!CONFIG.proxy) return target;
+    const sep = CONFIG.proxy.includes('?') ? '&' : '?';
+    return CONFIG.proxy + sep + 'url=' + encodeURIComponent(target);
+  }
+
+  async function getJson(base, path, ms) {
+    ms = ms || CONFIG.requestTimeoutMs;
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), ms);
+    try {
+      const r = await fetch(apiUrl(base, path), {
+        headers: { Accept: 'application/json' },
+        signal: ctrl.signal
+      });
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      return await r.json();
+    } catch (e) {
+      if (e.name === 'AbortError') {
+        const err = new Error('таймаут ' + ms + 'мс');
+        err.isNetwork = true;
+        throw err;
+      }
+      if (e.name === 'TypeError') {
+        const err = new Error('сетевая ошибка (CORS?): ' + e.message);
+        err.isNetwork = true;
+        throw err;
+      }
+      throw e;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  function parseSlug(raw) {
+    const s = String(raw || '').trim();
+    if (!s) return '';
+
+    if (/^(https?:)?\/\//i.test(s)) {
+      try {
+        const u = new URL(s.startsWith('//') ? 'https:' + s : s, 'https://ru.yummy-ani.me/');
+        const m = u.pathname.match(/\/(?:catalog\/item|anime)\/([^/?#]+)/i);
+        return m ? decodeURIComponent(m[1]) : '';
+      } catch { return ''; }
+    }
+
+    if (s.startsWith('/')) {
+      const m = s.match(/\/(?:catalog\/item|anime)\/([^/?#]+)/i);
+      return m ? decodeURIComponent(m[1]) : s.replace(/^\/+|\/+$/g, '');
+    }
+
+    return s;
+  }
+
+  function episodeSort(a, b) {
+    const na = parseFloat(String(a).replace(',', '.'));
+    const nb = parseFloat(String(b).replace(',', '.'));
+    if (!isNaN(na) && !isNaN(nb) && na !== nb) return na - nb;
+    if (!isNaN(na) && isNaN(nb)) return -1;
+    if (isNaN(na) && !isNaN(nb)) return 1;
+    return String(a).localeCompare(String(b), 'ru', { numeric: true });
+  }
+
+  /* ============================================================
+   * API
+   * ============================================================ */
+
+  async function findAnime(slug) {
+    let lastErr = null;
+    let networkError = false;
+
+    for (const base of CONFIG.apiHosts) {
+      try {
+        const j = await getJson(base, '/api/anime/' + encodeURIComponent(slug));
+        if (j && j.response && j.response.anime_id != null) {
+          state.animeBase = base;
+          return j.response;
+        }
+      } catch (e) {
+        lastErr = e;
+        if (e.isNetwork) networkError = true;
+      }
+    }
+
+    if (networkError && !CONFIG.proxy) {
+      throw new Error('API недоступен. Скорее всего, нужен CORS-прокси — открой ⚙️ Настройки');
+    }
+    if (networkError) {
+      throw new Error('API недоступен даже через прокси: ' + (lastErr && lastErr.message));
+    }
+    throw new Error('Аниме с таким slug не найдено');
+  }
+
+  async function findVideos(animeId) {
+    const hosts = [state.animeBase, ...CONFIG.apiHosts.filter(b => b !== state.animeBase)];
+    let lastErr = null;
+
+    for (const base of hosts) {
+      try {
+        const j = await getJson(base, '/api/anime/' + animeId + '/videos');
+        if (j && Array.isArray(j.response)) {
+          return j.response;
+        }
+      } catch (e) { lastErr = e; }
+    }
+    throw lastErr || new Error('Не удалось получить список серий');
+  }
+
+  /* ============================================================
+   * RENDER
+   * ============================================================ */
+
+  function buildGroups(videos) {
+    const groups = new Map();
+    for (const v of videos) {
+      if (!v || !v.iframe_url) continue;
+      const dub = (v.data && v.data.dubbing) || 'Без озвучки';
+      const num = String(v.number == null ? '?' : v.number);
+      if (!groups.has(dub)) groups.set(dub, new Map());
+      const eps = groups.get(dub);
+      if (!eps.has(num)) eps.set(num, []);
+      eps.get(num).push(v);
+    }
+    for (const eps of groups.values()) {
+      for (const list of eps.values()) {
+        list.sort((a, b) => sourceScore(b.iframe_url) - sourceScore(a.iframe_url));
+      }
+    }
+    return groups;
+  }
+
+  function pickDub() {
+    let best = '', bestCount = -1;
+    for (const [dub, eps] of state.groups) {
+      let count = 0;
+      for (const list of eps.values()) count += list.length;
+      if (count > bestCount) { bestCount = count; best = dub; }
+    }
+    return best;
+  }
+
+  function renderAll() {
+    const a = state.anime;
+    const posterRaw = a.poster && (a.poster.medium || a.poster.big || a.poster.fullsize || a.poster.small);
+    el.poster.src = resolveURL(posterRaw, state.animeBase) || '';
+    el.poster.alt = a.title || '';
+    el.title.textContent = a.title || 'Без названия';
+
+    const bits = [];
+    if (a.year) bits.push(a.year);
+    if (a.type) bits.push(a.type);
+    if (a.episodes && a.episodes.count) bits.push(a.episodes.count + ' сер.');
+    if (a.rating) bits.push('★ ' + a.rating);
+    el.meta.textContent = bits.join(' · ');
+
+    el.original.href =
+      (state.animeBase || CONFIG.apiHosts[0]) + '/catalog/item/' + encodeURIComponent(state.slug);
+
+    el.dub.innerHTML = '';
+    for (const dub of state.dubs) {
+      const o = document.createElement('option');
+      o.value = dub;
+      o.textContent = dub;
+      el.dub.appendChild(o);
+    }
+    el.dub.value = state.dub;
+
+    renderEpisodes();
+  }
+
+  function renderEpisodes() {
+    const eps = state.groups.get(state.dub) || new Map();
+    state.epList = [...eps.keys()].sort(episodeSort);
+    el.ep.innerHTML = '';
+    for (const n of state.epList) {
+      const o = document.createElement('option');
+      o.value = n;
+      o.textContent = 'Серия ' + n;
+      el.ep.appendChild(o);
+    }
+    if (!state.epList.includes(state.ep)) state.ep = state.epList[0] || '';
+    el.ep.value = state.ep;
+    renderSources();
+  }
+
+  function renderSources() {
+    const eps = state.groups.get(state.dub) || new Map();
+    const list = eps.get(state.ep) || [];
+    el.src.innerHTML = '';
+    list.forEach((v, i) => {
+      const o = document.createElement('option');
+      const player = (v.data && v.data.player) || 'Плеер';
+      o.value = String(i);
+      o.textContent = player + (isGeoBlocked(v.iframe_url) ? ' — гео-блок (нужен VPN)' : '');
+      el.src.appendChild(o);
+    });
+
+    el.srcRow.classList.toggle('hidden', list.length < 2);
+
+    if (list.length) {
+      const bestIdx = list.findIndex(v => !isGeoBlocked(v.iframe_url));
+      el.src.value = String(bestIdx >= 0 ? bestIdx : 0);
+      playSource();
+    } else {
+      el.player.src = 'about:blank';
+      el.note.textContent = 'Для этой серии нет источников.';
+      el.note.className = 'playerNote bad';
+    }
+    updateNav();
+  }
+
+  function playSource() {
+    const eps = state.groups.get(state.dub) || new Map();
+    const list = eps.get(state.ep) || [];
+    const v = list[Number(el.src.value)] || list[0];
+    if (!v) return;
+
+    const src = resolveURL(v.iframe_url, state.animeBase);
+    el.player.src = src || 'about:blank';
+
+    const blocked = isGeoBlocked(v.iframe_url);
+    const player = (v.data && v.data.player) || 'плеер';
+
+    if (blocked && list.length > 1) {
+      el.note.textContent =
+        'Выбранный плеер блокирует Россию по IP. Попробуй другой в списке справа.';
+      el.note.className = 'playerNote bad';
+    } else if (blocked) {
+      el.note.textContent =
+        player + ' блокирует Россию — без VPN, скорее всего, не заработает.';
+      el.note.className = 'playerNote bad';
+    } else {
+      el.note.textContent =
+        player + ' · если появилась реклама — нажми «Пропустить», затем ▶. Если видишь «Контент не найден», попробуй другой плеер в списке.';
+      el.note.className = 'playerNote';
+    }
+  }
+
+  function updateNav() {
+    const i = state.epList.indexOf(state.ep);
+    el.prev.disabled = i <= 0;
+    el.next.disabled = i < 0 || i >= state.epList.length - 1;
+  }
+
+  /* ============================================================
+   * LOAD
+   * ============================================================ */
+
+  async function load(raw) {
+    const mySeq = ++loadSeq;
+    const slug = parseSlug(raw);
+    if (!slug) {
+      setStatus('Вставь ссылку на аниме или его slug.', 'err');
+      return;
+    }
+
+    setStatus('Загружаю данные аниме…');
+
+    try {
+      const anime = await findAnime(slug);
+      if (mySeq !== loadSeq) return;
+
+      setStatus('Загружаю список серий…');
+      const videos = await findVideos(anime.anime_id);
+      if (mySeq !== loadSeq) return;
+
+      state.slug = slug;
+      state.anime = anime;
+      state.groups = buildGroups(videos);
+      state.dubs = [...state.groups.keys()].sort((a, b) => {
+        const ca = [...state.groups.get(a).values()].reduce((s, l) => s + l.length, 0);
+        const cb = [...state.groups.get(b).values()].reduce((s, l) => s + l.length, 0);
+        return cb - ca;
+      });
+      state.dub = pickDub();
+      state.ep = '';
+
+      if (!state.dubs.length) {
+        setStatus('У этого аниме нет доступных серий в API.', 'err');
+        return;
+      }
+
+      el.stage.classList.remove('hidden');
+      renderAll();
+      try { localStorage.setItem('yummy.last', raw); } catch (e) {}
+      setStatus('Готово. Рабочие плееры — Kodik, Alloha и Aksor.', 'ok');
+    } catch (e) {
+      if (mySeq !== loadSeq) return;
+      console.error('[yummy] ошибка загрузки:', e);
+
+      if (!e.isNetwork) {
+        try { localStorage.removeItem('yummy.last'); } catch (err) {}
+      }
+
+      setStatus('Не получилось загрузить: ' + (e && e.message ? e.message : e), 'err');
+    }
+  }
+
+  /* ============================================================
+   * НАСТРОЙКИ И БАННЕР
+   * ============================================================ */
+
+  function initBanner() {
+    let isClosed = false;
+    try { isClosed = localStorage.getItem('yummy.bannerClosed') === 'true'; } catch (e) {}
+    if (CONFIG.proxy || isClosed) {
+      el.corsBanner.classList.add('hidden');
+    } else {
+      el.corsBanner.classList.remove('hidden');
+    }
+  }
+
+  el.closeBanner.addEventListener('click', () => {
+    el.corsBanner.classList.add('hidden');
+    try { localStorage.setItem('yummy.bannerClosed', 'true'); } catch (e) {}
+  });
+
+  function openSettings() {
+    const hasProxy = !!CONFIG.proxy;
+    el.proxyToggle.checked = hasProxy;
+    el.proxyInput.value = CONFIG.proxy || '';
+    el.proxyField.classList.toggle('disabled', !hasProxy);
+    updateProxyStatus(hasProxy);
+    el.settingsModal.classList.remove('hidden');
+  }
+
+  function closeSettings() {
+    el.settingsModal.classList.add('hidden');
+  }
+
+  function updateProxyStatus(enabled) {
+    if (enabled && el.proxyInput.value.trim()) {
+      el.proxyStatus.textContent = '✅ Прокси включён: ' + el.proxyInput.value.trim();
+      el.proxyStatus.className = 'ok';
+    } else if (enabled) {
+      el.proxyStatus.textContent = '⚠️ Прокси включён, но URL не указан.';
+      el.proxyStatus.className = 'off';
+    } else {
+      el.proxyStatus.textContent = 'Прокси выключен — запросы идут напрямую.';
+      el.proxyStatus.className = 'off';
+    }
+  }
+
+  el.settingsBtn.addEventListener('click', openSettings);
+  el.settingsClose.addEventListener('click', closeSettings);
+  el.settingsCancel.addEventListener('click', closeSettings);
+  el.settingsModal.addEventListener('click', e => {
+    if (e.target === el.settingsModal) closeSettings();
+  });
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && !el.settingsModal.classList.contains('hidden')) {
+      closeSettings();
+    }
+  });
+
+  el.proxyToggle.addEventListener('change', () => {
+    const on = el.proxyToggle.checked;
+    el.proxyField.classList.toggle('disabled', !on);
+    updateProxyStatus(on);
+  });
+
+  el.proxyInput.addEventListener('input', () => {
+    updateProxyStatus(el.proxyToggle.checked);
+  });
+
+  el.settingsSave.addEventListener('click', () => {
+    const on = el.proxyToggle.checked;
+    const url = el.proxyInput.value.trim();
+
+    if (on && !url) {
+      el.proxyStatus.textContent = '❌ Укажи URL прокси или выключи переключатель.';
+      el.proxyStatus.className = 'err';
+      return;
+    }
+
+    CONFIG.proxy = on ? url : '';
+    try {
+      if (CONFIG.proxy) {
+        localStorage.setItem('yummy.proxy', CONFIG.proxy);
+        localStorage.removeItem('yummy.bannerClosed');
+      } else {
+        localStorage.removeItem('yummy.proxy');
+      }
+    } catch (e) {}
+
+    initBanner();
+
+    const last = el.input.value.trim();
+    if (last) {
+      setStatus('Настройки сохранены. Перезагружаю…');
+      load(last);
+    } else {
+      setStatus('Настройки сохранены.', 'ok');
+    }
+
+    closeSettings();
+  });
+
+  /* ============================================================
+   * EVENTS
+   * ============================================================ */
+
+  el.load.addEventListener('click', () => load(el.input.value));
+  el.input.addEventListener('keydown', e => {
+    if (e.key === 'Enter') { e.preventDefault(); load(el.input.value); }
+  });
+
+  el.dub.addEventListener('change', () => {
+    state.dub = el.dub.value;
+    state.ep = '';
+    renderEpisodes();
+  });
+
+  el.ep.addEventListener('change', () => {
+    state.ep = el.ep.value;
+    renderSources();
+  });
+
+  el.src.addEventListener('change', playSource);
+
+  function step(delta) {
+    const i = state.epList.indexOf(state.ep);
+    const j = i + delta;
+    if (j < 0 || j >= state.epList.length) return;
+    state.ep = state.epList[j];
+    el.ep.value = state.ep;
+    renderSources();
+  }
+
+  el.prev.addEventListener('click', () => step(-1));
+  el.next.addEventListener('click', () => step(1));
+
+  document.addEventListener('keydown', e => {
+    if (e.target && /INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) return;
+    if (e.key === '[' || e.key === 'p' || e.key === 'P') {
+      e.preventDefault(); step(-1); return;
+    }
+    if (e.key === ']' || e.key === 'n' || e.key === 'N') {
+      e.preventDefault(); step(1); return;
+    }
+  });
+
+  /* ============================================================
+   * BOOT
+   * ============================================================ */
+
+  initBanner();
+
+  let last = null;
+  try { last = localStorage.getItem('yummy.last'); } catch (e) {}
+  if (last) {
+    el.input.value = last;
+    load(last);
+  } else {
+    el.input.focus();
+  }
+})();
+</script>
+</body>
+</html>
